@@ -797,3 +797,108 @@ pullCloud();
 </script>
 </body>
 </html>
+<script>
+(function(){
+  const fixCss = document.createElement('style');
+  fixCss.textContent = '.shaft-frame{height:215px!important;width:205px!important}.hall-scene{padding:10px!important}.led-display{margin:4px 0!important;font-size:21px!important}';
+  document.head.appendChild(fixCss);
+
+  // Останавливаем старые быстрые таймеры ботов
+  for (let i = 1; i < 9999; i++) clearInterval(i);
+  setInterval(pullCloud, 2000);
+
+  // 1. Двери открываются ТОЛЬКО если лифт на твоём этаже (hallFloor) или когда ты внутри
+  const origOpenDoors = window.openDoors;
+  window.openDoors = function(e){
+    if (e.status === 'off' || e.status === 'stuck') return;
+    e.doors = 'open';
+    if (e.id === curElev && (inCabin || e.floor === hallFloor)) playDingDong();
+    renderAll();
+    if (typeof pushCloud === 'function') pushCloud();
+    setTimeout(() => {
+      if (e.status === 'ok' && e.doors === 'open' && e.queue.length > 0) closeDoorsAndGo(e);
+    }, 2600);
+  };
+
+  // Визуально в холле двери открыты только когда лифт стоит именно на твоём этаже (hallFloor)
+  const origRenderAll = window.renderAll;
+  window.renderAll = function(){
+    origRenderAll();
+    const e = elevators[curElev];
+    const sf = document.getElementById('shaftFrame');
+    if (!inCabin && e.floor !== hallFloor) {
+      sf.classList.remove('doors-open', 'doors-jammed');
+    }
+  };
+
+  // 2. Боты-жители вызывают лифт спокойно раз в 2–5 минут (120–300 сек)
+  function scheduleBotRide(){
+    const delay = (120 + Math.floor(Math.random() * 180)) * 1000;
+    setTimeout(() => {
+      scheduleBotRide();
+      if (!state.botsOn) return;
+      const fls = getFloorsList();
+      if (fls.length < 2) return;
+      const free = elevators.filter(x => x.status === 'ok' && !x.bot && x.queue.length === 0);
+      if (!free.length) return;
+      const e = free[Math.floor(Math.random() * free.length)];
+      const from = fls[Math.floor(Math.random() * fls.length)];
+      let dest = fls[Math.floor(Math.random() * fls.length)];
+      if (dest === from) dest = fls[(fls.indexOf(from) + 1) % fls.length];
+      const prof = BOT_PROFILES[Math.floor(Math.random() * BOT_PROFILES.length)];
+      e.bot = {prof, dest};
+      if (e.floor === from) {
+        openDoors(e);
+        setTimeout(() => addTarget(e, dest), 1500);
+      } else {
+        addTarget(e, from);
+        setTimeout(() => { if (e.bot) addTarget(e, dest); }, 3000);
+      }
+    }, delay);
+  }
+  scheduleBotRide();
+
+  // 3. Реалистичные случайные поломки: от 2 минут до 1 часа (120–3600 сек)
+  function scheduleRandomBreakdown(){
+    const delay = (120 + Math.floor(Math.random() * 3480)) * 1000;
+    setTimeout(() => {
+      scheduleRandomBreakdown();
+      const working = elevators.filter(x => x.status === 'ok');
+      if (!working.length) return;
+      const e = working[Math.floor(Math.random() * working.length)];
+      const mode = Math.random() < 0.5 ? 'stuck' : 'open_broken';
+      triggerBreak(e, mode, false);
+    }, delay);
+  }
+  scheduleRandomBreakdown();
+
+  renderAll();
+})();
+</script>
+<script>
+(function(){
+  const cabHeader = document.querySelector('.cab-header');
+  if (cabHeader && !document.getElementById('cabBotBanner')) {
+    const banner = document.createElement('div');
+    banner.id = 'cabBotBanner';
+    banner.style.cssText = 'display:none;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.4);border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:12px;font-weight:800;color:#bae6fd;align-items:center;gap:8px';
+    cabHeader.insertAdjacentElement('afterend', banner);
+  }
+
+  const prevRender = window.renderAll;
+  window.renderAll = function(){
+    prevRender();
+    const e = elevators[curElev];
+    const banner = document.getElementById('cabBotBanner');
+    if (banner) {
+      if (inCabin && e.bot) {
+        banner.style.display = 'flex';
+        banner.textContent = e.bot.prof.emoji + ' Попутчик: ' + e.bot.prof.name + ' (выходит на ' + e.bot.dest + ' эт.)';
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+  };
+  renderAll();
+})();
+</script>
