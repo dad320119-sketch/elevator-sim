@@ -786,3 +786,85 @@ applyVisualOpts();
 </script>
 </body>
 </html>
+<script>
+(function(){
+  const SB_URL = 'https://' + 'psqyckmqtzspzqoqpzmf' + '.supabase.co';
+  const SB_KEY = 'sb_publishable_xVz4crCzvH0vEXHH9YW_vg_5UTHQgjr';
+
+  const st = document.createElement('style');
+  st.textContent = '.start-screen{padding:10px 14px 16px}.hero-title{margin:8px 0}.hero-title h1{font-size:26px}.mode-card{padding:12px 10px}';
+  document.head.appendChild(st);
+
+  if (typeof REWARDS !== 'undefined' && (!Array.isArray(REWARDS) || REWARDS.length === 0)) {
+    REWARDS.push(10, 20, 30, 40, 100);
+    if (typeof renderBonus === 'function') renderBonus();
+  }
+
+  let lastCloudTs = 0;
+
+  async function pushCloud(){
+    try {
+      const now = Date.now();
+      lastCloudTs = now;
+      await fetch(SB_URL + '/rest/v1/elevator_live?on_conflict=id', {
+        method: 'POST',
+        headers: {
+          'apikey': SB_KEY,
+          'Authorization': 'Bearer ' + SB_KEY,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({
+          id: 'ROOM_1',
+          updated_at: now,
+          data: JSON.stringify({
+            elevators: elevators.map(e => ({
+              id: e.id, floor: e.floor, dir: e.dir, doors: e.doors,
+              queue: e.queue, fan: e.fan, status: e.status, bot: e.bot
+            })),
+            messages: (state.messages || []).slice(0, 35),
+            maxFl: state.maxFl, minFl: state.minFl, hasZero: state.hasZero
+          })
+        })
+      });
+    } catch(e) {}
+  }
+
+  async function pullCloud(){
+    try {
+      const r = await fetch(SB_URL + '/rest/v1/elevator_live?id=eq.ROOM_1', {
+        headers: {'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY}
+      });
+      if (!r.ok) return;
+      const rows = await r.json();
+      if (!rows || !rows.length || !rows[0].data) return;
+      if (rows[0].updated_at > lastCloudTs) {
+        lastCloudTs = rows[0].updated_at;
+        const d = JSON.parse(rows[0].data);
+        if (Array.isArray(d.elevators)) {
+          d.elevators.forEach((ce, idx) => { if (elevators[idx]) Object.assign(elevators[idx], ce); });
+        }
+        if (Array.isArray(d.messages)) { state.messages = d.messages; if (typeof persist === 'function') persist(); }
+        if (typeof d.maxFl === 'number') { state.maxFl = d.maxFl; state.minFl = d.minFl; state.hasZero = !!d.hasZero; }
+        if (typeof renderAll === 'function' && !document.getElementById('scrGame').classList.contains('hidden')) renderAll();
+        if (typeof renderChats === 'function' && !document.getElementById('modalIntercom').classList.contains('hidden')) renderChats();
+        if (typeof renderDispControls === 'function' && state.devUnlocked) { renderDispControls(); renderChats(); }
+      }
+    } catch(e) {}
+  }
+
+  ['openDoors', 'closeDoorsAndGo', 'addTarget', 'svcAction', 'triggerBreak', 'fixElevator', 'addMsg', 'saveOpts'].forEach(fn => {
+    if (typeof window[fn] === 'function') {
+      const orig = window[fn];
+      window[fn] = function(){
+        const res = orig.apply(this, arguments);
+        pushCloud();
+        return res;
+      };
+    }
+  });
+
+  pullCloud();
+  setInterval(pullCloud, 2000);
+})();
+</script>
