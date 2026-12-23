@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Симулятор 3 лифтов</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+:root{
+  --bg:#12151c;--panel:#1c212c;--metal:#2b3242;--metal-hi:#3b4459;
+  --accent:#22c55e;--accent-glow:rgba(34,197,94,.55);
+  --text:#f1f5f9;--muted:#94a3b8;--danger:#ef4444;--gold:#eab308;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+button,input,select{font:inherit}
+.hidden{display:none!important}
+
+/* Экран старта и ежедневный бонус */
+.start-screen{min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;padding:18px 16px 26px;background:radial-gradient(circle at 50% 15%,#222a3a,#0d1017 75%)}
+.top-bar{display:flex;justify-content:space-between;align-items:center}
+.coin-pill{background:rgba(234,179,8,.15);border:1px solid rgba(234,179,8,.4);color:#fde047;padding:6px 14px;border-radius:99px;font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px}
+.icon-btn{background:var(--panel);border:1px solid rgba(255,255,255,.1);color:#fff;padding:8px 14px;border-radius:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
+.icon-btn:active{transform:scale(.96)}
+
+.bonus-card{background:linear-gradient(145deg,#252d3d,#181e29);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px;margin-top:12px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.bonus-title{font-size:16px;font-weight:800;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.bonus-days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.b-day{background:#121620;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 4px;text-align:center;transition:.2s}
+.b-day.active{border-color:#eab308;background:rgba(234,179,8,.15);transform:translateY(-2px)}
+.b-day.done{opacity:.45;border-color:#22c55e}
+.b-day small{display:block;font-size:10px;color:var(--muted);margin-bottom:4px}
+.b-day strong{display:block;font-size:14px;color:#fde047;margin-top:3px}
+.claim-btn{width:100%;margin-top:10px;padding:10px;border:none;border-radius:12px;background:linear-gradient(90deg,#eab308,#f59e0b);color:#111;font-weight:900;font-size:14px;cursor:pointer}
+.claim-btn:disabled{background:#2d3545;color:#64748b;cursor:default}
+
+.hero-title{text-align:center;margin:16px 0}
+.hero-title h1{font-size:32px;font-weight:900;letter-spacing:1px;text-transform:uppercase;background:linear-gradient(180deg,#fff,#94a3b8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero-title p{color:var(--muted);font-size:13px;margin-top:4px}
+
+.mode-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mode-card{background:linear-gradient(160deg,#262f42,#171c26);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px 12px;text-align:center;cursor:pointer;transition:.15s;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.mode-card:active{transform:scale(.97);border-color:var(--accent)}
+.mode-icon{font-size:40px;margin-bottom:8px;display:block}
+.mode-card b{display:block;font-size:15px;margin-bottom:4px}
+.mode-card span{font-size:11px;color:var(--muted)}
+
+/* Переключатель 3 лифтов сверху */
+.game-wrap{min-height:100vh;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:10px 12px 20px}
+.elev-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.e-tab{background:var(--panel);border:1px solid rgba(255,255,255,.1);color:#cbd5e1;padding:8px 6px;border-radius:12px;font-size:12px;font-weight:800;cursor:pointer;text-align:center;position:relative;transition:.15s}
+.e-tab.active{background:var(--metal-hi);border-color:var(--accent);color:#fff;box-shadow:0 0 12px var(--accent-glow)}
+.e-tab .st-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#22c55e}
+.e-tab.broken .st-dot{background:#ef4444;box-shadow:0 0 6px #ef4444}
+.e-tab .fl-mini{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+
+/* Холл снаружи + анимация раздвижных дверей */
+.hall-scene{flex:1;background:linear-gradient(180deg,#2c3444 0%,#1e2430 65%,#141820 100%);border-radius:20px;border:1px solid rgba(255,255,255,.1);padding:14px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;position:relative;overflow:hidden}
+.hall-scene.theme-gold{background:linear-gradient(180deg,#523e14 0%,#2e2209 65%,#1a1305 100%);border-color:rgba(234,179,8,.4)}
+.hall-scene.theme-dark{background:linear-gradient(180deg,#151821 0%,#0c0e14 100%)}
+
+.floor-plaque{background:#0f172a;border:2px solid #475569;padding:4px 16px;border-radius:8px;font-weight:900;font-size:16px;letter-spacing:1px;color:#f8fafc;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.led-display{background:#05070a;border:3px solid #334155;border-radius:10px;padding:6px 18px;margin:8px 0;font-family:'Courier New',monospace;font-size:26px;font-weight:900;color:var(--accent);text-shadow:0 0 10px var(--accent-glow);display:flex;align-items:center;gap:10px}
+.led-display.err{color:#ef4444;text-shadow:0 0 10px rgba(239,68,68,.7)}
+
+.shaft-frame{width:240px;height:310px;background:#090b10;border:8px solid #475569;border-bottom:none;border-radius:10px 10px 0 0;position:relative;overflow:hidden;box-shadow:inset 0 0 30px #000}
+.cabin-interior{position:absolute;inset:0;background:radial-gradient(circle at 50% 25%,#cbd5e1,#64748b 70%,#334155);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:filter .3s}
+.theme-gold .cabin-interior{background:radial-gradient(circle at 50% 25%,#fef08a,#ca8a04 70%,#713f12)}
+.cabin-interior.dark-cab{filter:brightness(.22)}
+.bot-passenger{font-size:52px;animation:bob 1.6s infinite ease-in-out;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+.bot-tag{background:rgba(0,0,0,.72);color:#fff;font-size:11px;padding:3px 8px;border-radius:8px;margin-top:4px;max-width:180px;text-align:center}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+.door{position:absolute;top:0;bottom:0;width:50.5%;background:linear-gradient(90deg,#64748b,#94a3b8 50%,#475569);border:1px solid #334155;transition:transform 1.15s cubic-bezier(.4,0,.2,1);z-index:3}
+.theme-gold .door{background:linear-gradient(90deg,#a16207,#eab308 50%,#854d0e);border-color:#fde047}
+.door-left{left:0;transform:translateX(0)}
+.door-right{right:0;transform:translateX(0)}
+.doors-open .door-left{transform:translateX(-92%)}
+.doors-open .door-right{transform:translateX(92%)}
+.doors-jammed .door-left{transform:translateX(-38%)}
+.doors-jammed .door-right{transform:translateX(38%)}
+
+.call-box{position:absolute;right:14px;top:52%;transform:translateY(-50%);background:linear-gradient(180deg,#cbd5e1,#94a3b8);border:2px solid #475569;border-radius:10px;padding:10px 8px;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 14px rgba(0,0,0,.5);z-index:4}
+.call-btn{width:34px;height:34px;border-radius:50%;border:2px solid #334155;background:#1e293b;color:#fff;font-size:14px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.call-btn.lit{border-color:var(--accent);color:var(--accent);box-shadow:0 0 10px var(--accent-glow)}
+.enter-btn{margin-top:10px;padding:11px 22px;border-radius:14px;border:none;background:var(--accent);color:#052e16;font-weight:900;font-size:15px;cursor:pointer;box-shadow:0 6px 18px var(--accent-glow);z-index:5}
+.enter-btn:disabled{background:#334155;color:#64748b;box-shadow:none;cursor:default}
+/* Панель кнопок внутри кабины */
+.inside-scene{flex:1;background:linear-gradient(160deg,#334155,#1e293b 60%,#0f172a);border-radius:20px;border:2px solid #475569;padding:12px;display:grid;grid-template-columns:54px 1fr;gap:12px;position:relative}
+.inside-scene.theme-gold{background:linear-gradient(160deg,#713f12,#422006 60%,#1c0d02);border-color:#eab308}
+.inside-scene.flicker{animation:flick 0.35s infinite alternate}
+@keyframes flick{0%{filter:brightness(.35)}100%{filter:brightness(.95)}}
+
+.shaft-strip{background:#090d14;border:2px solid #334155;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column-reverse;justify-content:space-between;align-items:center;overflow-y:auto;max-height:430px}
+.s-num{font-size:11px;font-weight:800;color:#475569;width:100%;text-align:center;padding:2px 0;border-radius:4px}
+.s-num.cur{background:var(--accent);color:#052e16;box-shadow:0 0 8px var(--accent-glow)}
+.s-num.target{color:#fde047}
+
+.panel-right{display:flex;flex-direction:column;justify-content:space-between}
+.cab-header{display:flex;justify-content:space-between;align-items:center;background:#090d14;border:2px solid #334155;border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.cab-led{font-family:'Courier New',monospace;font-size:24px;font-weight:900;color:var(--accent);text-shadow:0 0 8px var(--accent-glow)}
+.cab-status{font-size:11px;color:var(--muted);text-align:right;max-width:150px}
+
+.btn-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:270px;overflow-y:auto;padding:4px}
+.fl-btn{aspect-ratio:1;background:radial-gradient(circle at 35% 30%,#64748b,#334155);border:3px solid #1e293b;color:#f8fafc;font-weight:900;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 8px rgba(0,0,0,.45);transition:.1s;border-radius:50%}
+.shape-sq .fl-btn{border-radius:10px}
+.shape-hex .fl-btn{clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0% 50%);border:none}
+.fl-btn:active{transform:scale(.92)}
+.fl-btn.lit{border-color:var(--accent);color:var(--accent);box-shadow:0 0 14px var(--accent-glow),inset 0 0 8px var(--accent-glow)}
+
+.svc-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.svc-btn{background:#1e293b;border:2px solid #475569;color:#e2e8f0;border-radius:10px;padding:8px 2px;font-size:12px;font-weight:800;cursor:pointer;text-align:center}
+.svc-btn:active{transform:scale(.93)}
+.svc-btn.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px var(--accent-glow)}
+.svc-btn.bell{border-color:#f59e0b;color:#fde047}
+
+/* Модальные окна (Чат с диспетчером, Опции, Диспетчерская) */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px}
+.modal-box{background:#181d27;border:1px solid rgba(255,255,255,.15);border-radius:20px;width:100%;max-width:460px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.7)}
+.m-head{padding:14px 16px;background:#11151d;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:16px}
+.m-body{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.close-x{background:#293242;border:none;color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer}
+
+.opt-row{display:flex;justify-content:space-between;align-items:center;background:#11151d;padding:10px 12px;border-radius:12px;font-size:13px;font-weight:700}
+.opt-row input[type=number],.opt-row select{background:#1e2636;border:1px solid #334155;color:#fff;padding:5px 8px;border-radius:8px;font-weight:800}
+.chip-group{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:#1e2636;border:1px solid #334155;color:#cbd5e1;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer}
+.chip.active{border-color:var(--accent);color:var(--accent);background:rgba(34,197,94,.12)}
+
+/* Чат жалоб и сообщений с диспетчером */
+.chat-list{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;background:#0e1219;padding:10px;border-radius:12px;border:1px solid #262f40}
+.msg{padding:8px 10px;border-radius:10px;font-size:12px;line-height:1.35;background:#1a212e}
+.msg.panic{border-left:3px solid #ef4444}
+.msg.angry{border-left:3px solid #f97316}
+.msg.kind{border-left:3px solid #22c55e}
+.msg.funny{border-left:3px solid #38bdf8}
+.msg.disp{border-left:3px solid #eab308;background:#242014}
+.msg-meta{font-size:10px;color:var(--muted);margin-bottom:3px;display:flex;justify-content:space-between}
+.chat-input-row{display:flex;gap:6px}
+.chat-input-row input{flex:1;background:#0e1219;border:1px solid #334155;color:#fff;padding:9px 12px;border-radius:10px;font-size:13px}
+.send-btn{background:var(--accent);color:#052e16;border:none;padding:0 14px;border-radius:10px;font-weight:900;cursor:pointer}
+
+.disp-card{background:#11151d;border:1px solid #2b3446;border-radius:12px;padding:10px}
+.disp-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.d-btn{padding:7px 8px;border:none;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;color:#fff}
+.d-fix{background:#16a34a}.d-open{background:#d97706}.d-jam{background:#dc2626}.d-off{background:#475569}
+</style>
+</head>
+<body>
+
+<!-- ЭКРАН 1: СТАРТ И ЕЖЕДНЕВНЫЙ БОНУС -->
+<div id="scrStart" class="start-screen">
+  <div>
+    <div class="top-bar">
+      <div class="coin-pill">🪙 <span id="coinVal">50</span></div>
+      <button class="icon-btn" onclick="openOptions()">⚙️ Опции</button>
+    </div>
+
+    <div class="bonus-card">
+      <div class="bonus-title">
+        <span>🎁 Ежедневный бонус</span>
+        <small id="bonusTimer" style="color:var(--muted);font-size:11px">Доступно!</small>
+      </div>
+      <div class="bonus-days" id="bonusDays"></div>
+      <button id="claimBtn" class="claim-btn" onclick="claimBonus()">ЗАБРАТЬ НАГРАДУ</button>
+    </div>
+
+    <div class="hero-title">
+      <h1>ЛИФТ-СИТИ 3D</h1>
+      <p>3 лифта • Живые боты-жители • Диспетчерская</p>
+    </div>
+  </div>
+
+  <div class="mode-cards">
+    <div class="mode-card" onclick="startGame('outside')">
+      <span class="mode-icon">🚪</span>
+      <b>Дверь лифта</b>
+      <span>Снаружи в холле</span>
+    </div>
+    <div class="mode-card" onclick="startGame('inside')">
+      <span class="mode-icon">🎛️</span>
+      <b>Панель кнопок</b>
+      <span>Внутри кабины</span>
+    </div>
+  </div>
+</div>
+
+<!-- ЭКРАН 2: ИГРА (3 ЛИФТА) -->
+<div id="scrGame" class="game-wrap hidden">
+  <div class="top-bar" style="margin-bottom:8px">
+    <button class="icon-btn" onclick="goHome()">🏠 Меню</button>
+    <div class="coin-pill">🪙 <span id="coinValGame">50</span></div>
+    <button class="icon-btn" onclick="openOptions()">⚙️ Опции</button>
+  </div>
+
+  <div class="elev-tabs" id="elevTabs"></div>
+
+  <!-- ВИД СНАРУЖИ (ХОЛЛ ЭТАЖА) -->
+  <div id="viewOutside" class="hall-scene">
+    <div class="floor-plaque" id="hallFloorPlaque">1 ЭТАЖ</div>
+    <div class="led-display" id="hallLed"><span>1</span><span>•</span></div>
+
+    <div class="shaft-frame" id="shaftFrame">
+      <div class="cabin-interior" id="cabinInterior">
+        <div id="botVisual" class="hidden" style="text-align:center">
+          <div class="bot-passenger" id="botEmoji">🧑</div>
+          <div class="bot-tag" id="botLabel">Едет на 5 эт.</div>
+        </div>
+      </div>
+      <div class="door door-left"></div>
+      <div class="door door-right"></div>
+    </div>
+
+    <div class="call-box">
+      <button class="call-btn" id="btnCallUp" onclick="callLift('up')">▲</button>
+      <button class="call-btn" id="btnCallDn" onclick="callLift('dn')">▼</button>
+    </div>
+
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+      <select id="hallFloorSelect" onchange="changeHallFloor(this.value)" style="background:#1e293b;color:#fff;border:1px solid #475569;padding:10px;border-radius:12px;font-weight:800"></select>
+      <button class="enter-btn" id="enterBtn" onclick="enterCabin()">ВОЙТИ В ЛИФТ</button>
+    </div>
+  </div>
+
+  <!-- ВИД ВНУТРИ (ПАНЕЛЬ КНОПОК) -->
+  <div id="viewInside" class="inside-scene hidden">
+    <div class="shaft-strip" id="shaftStrip"></div>
+    <div class="panel-right">
+      <div class="cab-header">
+        <div class="cab-led" id="cabLed">1 •</div>
+        <div class="cab-status" id="cabStatus">Готов к поездке</div>
+      </div>
+      <div class="btn-grid" id="btnGrid"></div>
+      <div class="svc-row">
+        <button class="svc-btn" id="svcOpen" onclick="svcAction('open')">◀|▶<br>Откр</button>
+        <button class="svc-btn" id="svcClose" onclick="svcAction('close')">▶|◀<br>Закр</button>
+        <button class="svc-btn bell" onclick="openIntercom()">🔔<br>Звонок</button>
+        <button class="svc-btn" id="svcFan" onclick="svcAction('fan')">🌀<br>Вент</button>
+        <button class="svc-btn" onclick="svcAction('cancel')">✖<br>Сброс</button>
+      </div>
+      <button class="enter-btn" id="exitBtn" style="margin-top:10px;width:100%" onclick="exitCabin()">ВЫЙТИ НА ЭТАЖ</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: СВЯЗЬ С ДИСПЕТЧЕРОМ / ЧАТ ЖИТЕЛЕЙ -->
+<div id="modalIntercom" class="modal-bg hidden">
+  <div class="modal-box">
+    <div class="m-head">
+      <span>📞 Связь с диспетчерской</span>
+      <button class="close-x" onclick="closeModal('modalIntercom')">✕</button>
+    </div>
+    <div class="m-body">
+      <div class="chat-list" id="chatList"></div>
+      <div class="chat-input-row">
+        <input id="chatInp" placeholder="Написать диспетчеру (напр. Помогите, застрял!)..." onkeydown="if(event.key==='Enter')sendUserMsg()">
+        <button class="send-btn" onclick="sendUserMsg()">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: ОПЦИИ И СЕКРЕТНАЯ ДИСПЕТЧЕРСКАЯ -->
+<div id="modalOptions" class="modal-bg hidden">
+  <div class="modal-box">
+    <div class="m-head">
+      <span>⚙️ Опции и Настройки</span>
+      <button class="close-x" onclick="closeModal('modalOptions')">X</button>
+    </div>
+    <div class="m-body">
+      <div class="opt-row"><span>Верхний этаж (до 30)</span><input type="number" id="optMax" min="2" max="30" value="16" onchange="saveOpts()"></div>
+      <div class="opt-row"><span>Нижний этаж (до -5)</span><input type="number" id="optMin" min="-5" max="1" value="1" onchange="saveOpts()"></div>
+      <div class="opt-row"><span>Нулевой этаж (0)</span><input type="checkbox" id="optZero" onchange="saveOpts()"></div>
+      <div class="opt-row"><span>Всего кнопок</span><b id="optTotalBtns" style="color:var(--accent)">16</b></div>
+
+      <div class="opt-row" style="flex-direction:column;align-items:flex-start;gap:6px">
+        <span>Дизайн кабины (Золотая — 100 🪙)</span>
+        <div class="chip-group" id="themeChips">
+          <div class="chip active" onclick="setTheme('steel',0)">Сталь</div>
+          <div class="chip" onclick="setTheme('dark',0)">Графит</div>
+          <div class="chip" onclick="setTheme('gold',100)">👑 Золотая</div>
+        </div>
+      </div>
+
+      <div class="opt-row" style="flex-direction:column;align-items:flex-start;gap:6px">
+        <span>Форма кнопок</span>
+        <div class="chip-group" id="shapeChips">
+          <div class="chip active" onclick="setShape('round')">Круглые</div>
+          <div class="chip" onclick="setShape('sq')">Квадратные</div>
+          <div class="chip" onclick="setShape('hex')">Шестиугольные</div>
+        </div>
+      </div>
+
+      <div class="opt-row" style="flex-direction:column;align-items:flex-start;gap:6px">
+        <span>Цвет подсветки</span>
+        <div class="chip-group" id="colorChips">
+          <div class="chip active" onclick="setColor('#22c55e','rgba(34,197,94,.55)')">Зелёный</div>
+          <div class="chip" onclick="setColor('#38bdf8','rgba(56,189,248,.55)')">Синий</div>
+          <div class="chip" onclick="setColor('#ef4444','rgba(239,68,68,.55)')">Красный</div>
+          <div class="chip" onclick="setColor('#eab308','rgba(234,179,8,.55)')">Золотой</div>
+        </div>
+      </div>
+
+      <div class="opt-row"><span>Скорость лифта</span>
+        <select id="optSpeed" onchange="saveOpts()">
+          <option value="1100">Обычная</option>
+          <option value="600">Скоростная</option>
+          <option value="280">Безумный режим</option>
+        </select>
+      </div>
+      <div class="opt-row"><span>Звук и озвучка кнопок</span><input type="checkbox" id="optSound" checked onchange="saveOpts()"></div>
+
+      <!-- Вход в секретную Диспетчерскую -->
+      <div style="border-top:1px solid #2b3446;padding-top:10px;margin-top:4px">
+        <div id="devLockRow" class="chat-input-row">
+          <input id="devPassInp" type="password" placeholder="Код диспетчера (developer)...">
+          <button class="send-btn" onclick="unlockDev()">Вход</button>
+        </div>
+        <div id="devPanel" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-weight:900;color:#fde047;font-size:14px">🛠️ ПУЛЬТ ДИСПЕТЧЕРА (3 ЛИФТА)</div>
+          <div class="opt-row"><span>Боты-жители</span><input type="checkbox" id="optBots" checked onchange="saveOpts()"></div>
+          <div class="opt-row"><span>Шанс розыгрыша застревания (%)</span><input type="number" id="optPrank" min="0" max="100" value="25" onchange="saveOpts()"></div>
+          <div id="dispElevControls" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div style="font-weight:800;font-size:13px;margin-top:4px">📨 Жалобы и чат жителей:</div>
+          <div class="chat-list" id="dispChatList"></div>
+          <div class="chat-input-row">
+            <input id="dispReplyInp" placeholder="Ответить жителям от Диспетчера...">
+            <button class="send-btn" onclick="sendDispMsg()">➤</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ST_KEY = 'elevator_sim_v1';
+let state = JSON.parse(localStorage.getItem(ST_KEY) || 'null') || {
+  coins: 50, bonusDay: 0, lastClaim: 0, goldUnlocked: false,
+  maxFl: 16, minFl: 1, hasZero: false, theme: 'steel', shape: 'round',
+  accent: '#22c55e', glow: 'rgba(34,197,94,.55)', speed: 1100, sound: true,
+  botsOn: true, prankChance: 25, devUnlocked: false,
+  messages: [
+    {type:'kind', name:'Анна (8 эт.)', text:'Доброе утро! Лифты сегодня работают очень плавно 😊', time:'10:15'},
+    {type:'funny', name:'Максим (14 эт.)', text:'Ребята, в 3-м лифте такая музыка, что выходить не хочется 😂', time:'11:02'}
+  ]
+};
+function persist(){ localStorage.setItem(ST_KEY, JSON.stringify(state)); }
+
+// Синтезатор звуков через Web Audio API (без интернета)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, dur, type='sine', vol=0.12){
+  if(!state.sound) return;
+  try{
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  }catch(e){}
+}
+function playDingDong(){ playTone(659, 0.35, 'sine', 0.15); setTimeout(()=>playTone(523, 0.55, 'sine', 0.15), 260); }
+function playClick(){ playTone(920, 0.06, 'triangle', 0.1); }
+function playAlarm(){ playTone(440, 0.25, 'sawtooth', 0.12); setTimeout(()=>playTone(349, 0.35, 'sawtooth', 0.12), 240); }
+
+// 3 независимых лифта
+const elevators = [
+  {id:0, name:'Лифт №1', floor:1, dir:0, doors:'closed', queue:[], fan:false, status:'ok', bot:null, moveTimer:null},
+  {id:1, name:'Лифт №2', floor:4, dir:0, doors:'closed', queue:[], fan:false, status:'ok', bot:null, moveTimer:null},
+  {id:2, name:'Лифт №3', floor:9, dir:0, doors:'closed', queue:[], fan:false, status:'ok', bot:null, moveTimer:null}
+];
+let curElev = 0, viewMode = 'outside', hallFloor = 1, inCabin = false;
+
+const BOT_PROFILES = [
+  {type:'panic', emoji:'😱', name:'Ольга (12 эт.)', stuck:'АААА ПОМОГИТЕ!! Я ЗАСТРЯЛА В ЛИФТЕ, СВЕТ МОРГАЕТ, ВЫТАЩИТЕ СРОЧНО!!'},
+  {type:'angry', emoji:'😡', name:'Виктор Петрович', stuck:'Опять лифт сдох!! Сколько можно, я на важную встречу опаздываю, чините немедленно!'},
+  {type:'kind',  emoji:'😊', name:'Елена (6 эт.)', stuck:'Здравствуйте, диспетчер! Лифт остановился между этажами, я не паникую, спокойно жду механика 🙏'},
+  {type:'funny', emoji:'😎', name:'Артём (15 эт.)', stuck:'Бро, лифт решил взять перерыв 😂 Закиньте туда вайфай пока едет мастер!'}
+];
+
+function getFloorsList(){
+  const arr = [];
+  for(let f=state.minFl; f<=state.maxFl; f++){
+    if(f===0 && !state.hasZero) continue;
+    arr.push(f);
+  }
+  return arr;
+}
+
+// Ежедневный бонус
+const REWARDS =;
+function renderBonus(){
+  document.getElementById('coinVal').textContent = state.coins;
+  document.getElementById('coinValGame').textContent = state.coins;
+  const box = document.getElementById('bonusDays');
+  box.innerHTML = REWARDS.map((r,i)=>`<div class="b-day ${i<state.bonusDay?'done':(i===state.bonusDay?'active':'')}"><small>День ${i+1}</small>🪙<strong>${r}</strong></div>`).join('');
+  const can = (Date.now() - state.lastClaim) > 12*3600*1000;
+  document.getElementById('claimBtn').disabled = !can;
+  document.getElementById('bonusTimer').textContent = can ? 'Доступно!' : 'Получено сегодня';
+}
+function claimBonus(){
+  const r = REWARDS[state.bonusDay % REWARDS.length];
+  state.coins += r; state.bonusDay = (state.bonusDay + 1) % REWARDS.length; state.lastClaim = Date.now();
+  playDingDong(); persist(); renderBonus();
+}
+
+function applyVisualOpts(){
+  document.documentElement.style.setProperty('--accent', state.accent);
+  document.documentElement.style.setProperty('--accent-glow', state.glow);
+  const h = document.getElementById('hallScene') || document.getElementById('viewOutside');
+  const ins = document.getElementById('viewInside');
+  [h, ins].forEach(el=>{
+    el.classList.remove('theme-gold','theme-dark','shape-sq','shape-hex');
+    if(state.theme==='gold') el.classList.add('theme-gold');
+    if(state.theme==='dark') el.classList.add('theme-dark');
+    if(state.shape==='sq') el.classList.add('shape-sq');
+    if(state.shape==='hex') el.classList.add('shape-hex');
+  });
+}
+
+function startGame(mode){
+  viewMode = mode; inCabin = (mode==='inside');
+  hallFloor = elevators[curElev].floor;
+  document.getElementById('scrStart').classList.add('hidden');
+  document.getElementById('scrGame').classList.remove('hidden');
+  applyVisualOpts();
+  buildFloorUI();
+  renderAll();
+}
+function goHome(){
+  inCabin = false;
+  document.getElementById('scrGame').classList.add('hidden');
+  document.getElementById('scrStart').classList.remove('hidden');
+  renderBonus();
+}
+
+function buildFloorUI(){
+  const fls = getFloorsList();
+  const sel = document.getElementById('hallFloorSelect');
+  sel.innerHTML = fls.map(f=>`<option value="${f}" ${f===hallFloor?'selected':''}>Этаж ${f}</option>`).join('');
+  document.getElementById('shaftStrip').innerHTML = fls.map(f=>`<div class="s-num" id="snum_${f}">${f}</div>`).join('');
+  document.getElementById('btnGrid').innerHTML = fls.map(f=>`<button class="fl-btn" id="fbtn_${f}" onclick="pressFloor(${f})">${f}</button>`).join('');
+}
+
+function selectElev(idx){
+  playClick(); curElev = idx;
+  if(!inCabin) hallFloor = elevators[curElev].floor;
+  renderAll();
+}
+
+function changeHallFloor(v){
+  hallFloor = parseInt(v,10);
+  renderAll();
+}
+
+function callLift(dir){
+  const e = elevators[curElev];
+  if(e.status !== 'ok'){ playAlarm(); return; }
+  playClick();
+  document.getElementById(dir==='up'?'btnCallUp':'btnCallDn').classList.add('lit');
+  if(e.floor === hallFloor){
+    openDoors(e);
+    setTimeout(()=>document.querySelectorAll('.call-btn').forEach(b=>b.classList.remove('lit')), 600);
+  } else {
+    addTarget(e, hallFloor);
+  }
+}
+
+function openDoors(e){
+function openDoors(e){
+  if(e.status === 'off' || e.status === 'stuck') return;
+  e.doors = 'open';
+  if(e.id === curElev) playDingDong();
+  renderAll();
+  setTimeout(()=>{
+    if(e.status === 'ok' && e.doors === 'open' && e.queue.length > 0){
+      closeDoorsAndGo(e);
+    }
+  }, 2400);
+}
+
+function closeDoorsAndGo(e){
+  if(e.status !== 'ok') return;
+  e.doors = 'closed';
+  renderAll();
+  setTimeout(()=>stepElevator(e), 900);
+}
+
+function addTarget(e, fl){
+  if(!e.queue.includes(fl)) e.queue.push(fl);
+  if(e.doors === 'open') closeDoorsAndGo(e);
+  else if(!e.moveTimer) stepElevator(e);
+  renderAll();
+}
+
+function stepElevator(e){
+  if(e.moveTimer) clearTimeout(e.moveTimer);
+  e.moveTimer = null;
+  if(e.status !== 'ok' || e.queue.length === 0){ e.dir = 0; renderAll(); return; }
+
+  const target = e.queue[0];
+  if(e.floor === target){
+    e.queue.shift();
+    e.dir = 0;
+    if(e.bot && e.bot.dest === e.floor){
+      if(e.id === curElev && !inCabin){ state.coins += 2; persist(); renderBonus(); }
+      e.bot = null;
+    }
+    document.querySelectorAll('.call-btn').forEach(b=>b.classList.remove('lit'));
+    openDoors(e);
+    return;
+  }
+
+  e.dir = target > e.floor ? 1 : -1;
+  renderAll();
+  e.moveTimer = setTimeout(()=>{
+    if(e.status !== 'ok'){ e.moveTimer = null; return; }
+    const fls = getFloorsList();
+    const curIdx = fls.indexOf(e.floor);
+    const nextIdx = curIdx + e.dir;
+    if(nextIdx >= 0 && nextIdx < fls.length) e.floor = fls[nextIdx];
+    if(e.id === curElev) playTone(260 + Math.abs(e.floor)*12, 0.08, 'sine', 0.05);
+
+    if(inCabin && e.id === curElev && e.floor !== target && Math.random()*100 < (state.prankChance/4)){
+      triggerBreak(e, 'stuck', true);
+      return;
+    }
+    stepElevator(e);
+  }, state.speed);
+}
+
+function pressFloor(fl){
+  const e = elevators[curElev];
+  if(e.status !== 'ok'){ playAlarm(); return; }
+  playClick();
+  if(fl === e.floor){ openDoors(e); return; }
+  if(inCabin && Math.random()*100 < (state.prankChance/3)){
+    e.doors = 'closed';
+    setTimeout(()=>triggerBreak(e, 'stuck', true), 700);
+    renderAll();
+    return;
+  }
+  addTarget(e, fl);
+}
+
+function svcAction(act){
+  const e = elevators[curElev];
+  playClick();
+  if(act === 'fan'){ e.fan = !e.fan; renderAll(); return; }
+  if(e.status !== 'ok'){ playAlarm(); return; }
+  if(act === 'open' && e.dir === 0) openDoors(e);
+  if(act === 'close' && e.doors === 'open'){ e.doors = 'closed'; renderAll(); }
+  if(act === 'cancel'){ e.queue = []; renderAll(); }
+}
+
+function enterCabin(){
+  const e = elevators[curElev];
+  if(e.floor !== hallFloor || (e.doors !== 'open' && e.status !== 'open_broken')) return;
+  playClick();
+  inCabin = true; viewMode = 'inside';
+  if(e.status === 'ok' && Math.random()*100 < state.prankChance){
+    setTimeout(()=>triggerBreak(e, 'stuck', true), 650);
+  }
+  renderAll();
+}
+
+function exitCabin(){
+  const e = elevators[curElev];
+  if(e.doors !== 'open' && e.status !== 'open_broken'){ playAlarm(); return; }
+  playClick();
+  inCabin = false; viewMode = 'outside';
+  hallFloor = e.floor;
+  buildFloorUI();
+  renderAll();
+}
+
+function triggerBreak(e, mode, isPrank=false){
+  if(e.moveTimer){ clearTimeout(e.moveTimer); e.moveTimer = null; }
+  e.dir = 0; e.queue = [];
+  e.status = mode;
+  if(mode === 'open_broken') e.doors = 'open';
+  else if(mode === 'stuck') e.doors = 'jammed';
+  else e.doors = 'closed';
+
+  if(e.id === curElev) playAlarm();
+  if(isPrank && e.id === curElev && inCabin){
+    addMsg('panic', 'Система лифта', `⚠️ РОЗЫГРЫШ! ${e.name} резко остановился на ${e.floor} этаже! Нажмите 🔔 Звонок, чтобы вызвать диспетчера!`);
+  } else if(e.bot){
+    const prof = e.bot.prof;
+    addMsg(prof.type, `${prof.name} (${e.name}, ${e.floor} эт.)`, prof.stuck);
+  }
+  renderAll();
+}
+
+function fixElevator(idx){
+  const e = elevators[idx];
+  e.status = 'ok'; e.doors = 'open'; e.dir = 0;
+  playDingDong();
+  addMsg('disp', 'Диспетчер', `✅ ${e.name} отремонтирован механиком на ${e.floor} этаже!`);
+  if(e.bot) addTarget(e, e.bot.dest);
+  renderAll();
+  renderDispControls();
+}
+
+setInterval(()=>{
+  if(!state.botsOn) return;
+  const fls = getFloorsList();
+  if(fls.length < 2) return;
+  elevators.forEach(e=>{
+    if(e.status === 'ok' && !e.bot && e.queue.length === 0 && Math.random() < 0.35){
+      const from = fls[Math.floor(Math.random()*fls.length)];
+      let dest = fls[Math.floor(Math.random()*fls.length)];
+      if(dest === from) dest = fls[(fls.indexOf(from)+1)%fls.length];
+      const prof = BOT_PROFILES[Math.floor(Math.random()*BOT_PROFILES.length)];
+      e.bot = {prof, dest};
+      if(e.floor === from){ openDoors(e); setTimeout(()=>addTarget(e, dest), 1200); }
+      else { addTarget(e, from); setTimeout(()=>{ if(e.bot) addTarget(e, dest); }, 2500); }
+    } else if(e.status === 'ok' && e.bot && Math.random() < 0.08){
+      triggerBreak(e, 'stuck', false);
+    }
+  });
+}, 4500);
+
+function addMsg(type, name, text){
+  const now = new Date();
+  const tm = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  state.messages.unshift({type, name, text, time: tm});
+  if(state.messages.length > 40) state.messages.pop();
+  persist();
+  renderChats();
+}
+function renderChats(){
+  const html = state.messages.map(m=>`<div class="msg ${m.type}"><div class="msg-meta"><b>${m.name}</b><span>${m.time}</span></div><div>${m.text}</div></div>`).join('');
+  document.getElementById('chatList').innerHTML = html;
+  document.getElementById('dispChatList').innerHTML = html;
+}
+function openIntercom(){
+  playAlarm();
+  renderChats();
+  document.getElementById('modalIntercom').classList.remove('hidden');
+}
+function sendUserMsg(){
+  const inp = document.getElementById('chatInp');
+  const txt = inp.value.trim();
+  if(!txt) return;
+  const e = elevators[curElev];
+  addMsg('panic', `Пассажир (${e.name}, ${e.floor} эт.)`, txt);
+  inp.value = '';
+  setTimeout(()=>{
+    addMsg('disp', 'Диспетчер', `Принято! Бригада уже выехала к ${e.name} на ${e.floor} этаж.`);
+  }, 1200);
+}
+function sendDispMsg(){
+  const inp = document.getElementById('dispReplyInp');
+  const txt = inp.value.trim();
+  if(!txt) return;
+  addMsg('disp', 'Диспетчер', txt);
+  inp.value = '';
+}
+
+function openOptions(){
+  document.getElementById('optMax').value = state.maxFl;
+  document.getElementById('optMin').value = state.minFl;
+  document.getElementById('optZero').checked = state.hasZero;
+  document.getElementById('optSpeed').value = state.speed;
+  document.getElementById('optSound').checked = state.sound;
+  document.getElementById('optBots').checked = state.botsOn;
+  document.getElementById('optPrank').value = state.prankChance;
+  document.getElementById('optTotalBtns').textContent = getFloorsList().length;
+  if(state.devUnlocked){
+    document.getElementById('devLockRow').classList.add('hidden');
+    document.getElementById('devPanel').classList.remove('hidden');
+    renderDispControls();
+    renderChats();
+  }
+  document.getElementById('modalOptions').classList.remove('hidden');
+}
+function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+
+function saveOpts(){
+  state.maxFl = Math.min(30, Math.max(2, parseInt(document.getElementById('optMax').value)||16));
+  state.minFl = Math.max(-5, Math.min(1, parseInt(document.getElementById('optMin').value)||1));
+  state.hasZero = document.getElementById('optZero').checked;
+  state.speed = parseInt(document.getElementById('optSpeed').value)||1100;
+  state.sound = document.getElementById('optSound').checked;
+  state.botsOn = document.getElementById('optBots').checked;
+  state.prankChance = Math.min(100, Math.max(0, parseInt(document.getElementById('optPrank').value)||0));
+  document.getElementById('optTotalBtns').textContent = getFloorsList().length;
+  persist();
+  if(!document.getElementById('scrGame').classList.contains('hidden')){ buildFloorUI(); renderAll(); }
+}
+
+function setTheme(t, cost){
+  if(t==='gold' && !state.goldUnlocked){
+    if(state.coins < cost){ alert('Нужно 100 монет! Собирай ежедневный бонус или катай ботов.'); return; }
+    state.coins -= cost; state.goldUnlocked = true; renderBonus();
+  }
+  state.theme = t; persist(); applyVisualOpts();
+  document.querySelectorAll('#themeChips .chip').forEach((c,i)=>c.classList.toggle('active', ['steel','dark','gold'][i]===t));
+}
+function setShape(s){
+  state.shape = s; persist(); applyVisualOpts();
+  document.querySelectorAll('#shapeChips .chip').forEach((c,i)=>c.classList.toggle('active', ['round','sq','hex'][i]===s));
+}
+function setColor(acc, glow){
+  state.accent = acc; state.glow = glow; persist(); applyVisualOpts();
+}
+
+function unlockDev(){
+  const v = document.getElementById('devPassInp').value.trim().toLowerCase();
+  if(v === 'developer' || v === '112'){
+    state.devUnlocked = true; persist(); openOptions();
+  } else {
+    alert('Неверный код! Подсказка: developer');
+  }
+}
+
+function renderDispControls(){
+  document.getElementById('dispElevControls').innerHTML = elevators.map(e=>`<div class="disp-card"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800"><span>${e.name} (Этаж ${e.floor})</span><span style="color:${e.status==='ok'?'#22c55e':'#ef4444'}">${e.status==='ok'?'Исправен':(e.status==='open_broken'?'Сломан (открыт)':(e.status==='stuck'?'Застрял!':'Обесточен'))}</span></div><div class="disp-btns"><button class="d-btn d-fix" onclick="fixElevator(${e.id})">✅ Починить</button><button class="d-btn d-open" onclick="triggerBreak(elevators[${e.id}],'open_broken');renderDispControls()">🚪 Сломать (откр.)</button><button class="d-btn d-jam" onclick="triggerBreak(elevators[${e.id}],'stuck');renderDispControls()">⚠️ Заклинить</button><button class="d-btn d-off" onclick="triggerBreak(elevators[${e.id}],'off');renderDispControls()">🔌 Обесточить</button></div></div>`).join('');
+}
+
+function renderAll(){
+function renderAll(){
+  let tabsHtml = '';
+  for(let i=0; i<elevators.length; i++){
+    const ev = elevators[i];
+    const arrow = ev.dir===1 ? '▲' : (ev.dir===-1 ? '▼' : '');
+    tabsHtml += '<div class="e-tab ' + (ev.id===curElev?'active':'') + ' ' + (ev.status!=='ok'?'broken':'') + '" onclick="selectElev(' + ev.id + ')"><span class="st-dot"></span>' + ev.name + '<span class="fl-mini">' + ev.floor + ' эт. ' + arrow + '</span></div>';
+  }
+  document.getElementById('elevTabs').innerHTML = tabsHtml;
+
+  const e = elevators[curElev];
+  document.getElementById('viewOutside').classList.toggle('hidden', inCabin);
+  document.getElementById('viewInside').classList.toggle('hidden', !inCabin);
+
+  document.getElementById('hallFloorPlaque').textContent = hallFloor + ' ЭТАЖ';
+  const hLed = document.getElementById('hallLed');
+  hLed.classList.toggle('err', e.status !== 'ok');
+  const dirCh = e.dir===1 ? '▲' : (e.dir===-1 ? '▼' : '•');
+  hLed.innerHTML = e.status === 'off' ? '--X' : ('<span>' + e.floor + '</span><span>' + dirCh + '</span>');
+
+  const sf = document.getElementById('shaftFrame');
+  sf.classList.toggle('doors-open', e.doors === 'open');
+  sf.classList.toggle('doors-jammed', e.doors === 'jammed');
+  document.getElementById('cabinInterior').classList.toggle('dark-cab', e.status === 'off' || e.status === 'open_broken');
+
+  const bv = document.getElementById('botVisual');
+  if(e.bot && e.floor === hallFloor){
+    bv.classList.remove('hidden');
+    document.getElementById('botEmoji').textContent = e.bot.prof.emoji;
+    document.getElementById('botLabel').textContent = e.status==='ok' ? ('Едет на ' + e.bot.dest + ' эт.') : 'Застрял!';
+  } else {
+    bv.classList.add('hidden');
+  }
+
+  const canEnter = (e.floor === hallFloor) && (e.doors === 'open' || e.status === 'open_broken');
+  const entBtn = document.getElementById('enterBtn');
+  entBtn.disabled = !canEnter;
+  entBtn.textContent = (e.status === 'open_broken' && e.floor === hallFloor) ? 'ВОЙТИ (НЕ РАБОТАЕТ)' : 'ВОЙТИ В ЛИФТ';
+
+  const ins = document.getElementById('viewInside');
+  ins.classList.toggle('flicker', e.status === 'stuck');
+  document.getElementById('cabLed').textContent = e.status === 'off' ? 'ERR' : (e.floor + ' ' + dirCh);
+  document.getElementById('cabStatus').textContent =
+    e.status === 'ok' ? (e.dir ? ('Движение на ' + e.queue[0] + ' эт.') : 'Готов к поездке') :
+    e.status === 'open_broken' ? 'Авария: двери заклинило, кнопки отключены' :
+    e.status === 'stuck' ? 'ЗАСТРЯЛ! Нажмите Звонок!' : 'Нет питания';
+
+  document.querySelectorAll('.s-num').forEach(el => el.classList.remove('cur', 'target'));
+  const curS = document.getElementById('snum_' + e.floor);
+  if(curS) curS.classList.add('cur');
+  e.queue.forEach(q => { const t = document.getElementById('snum_' + q); if(t) t.classList.add('target'); });
+
+  document.querySelectorAll('.fl-btn').forEach(b => b.classList.remove('lit'));
+  e.queue.forEach(q => { const b = document.getElementById('fbtn_' + q); if(b) b.classList.add('lit'); });
+
+  document.getElementById('svcFan').classList.toggle('on', e.fan);
+  const exBtn = document.getElementById('exitBtn');
+  exBtn.disabled = (e.doors !== 'open' && e.status !== 'open_broken');
+  exBtn.textContent = exBtn.disabled ? 'ДВЕРИ ЗАКРЫТЫ (ЖМИ ЗВОНОК)' : 'ВЫЙТИ НА ЭТАЖ';
+}
+
+renderBonus();
+applyVisualOpts();
+</script>
+</body>
+</html>
