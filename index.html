@@ -1258,3 +1258,229 @@ pullCloud();
   renderAll();
 })();
 </script>
+<script>
+(function(){
+  // 0. Отключаем случайные застревания при обычном входе в лифт!
+  state.prankChance = 0;
+  persist();
+
+  window.enterCabin = function(){
+    const e = elevators[curElev];
+    if (e.floor !== hallFloor || (e.doors !== 'open' && e.status !== 'open_broken')) return;
+    playClick();
+    inCabin = true;
+    viewMode = 'inside';
+    e.playerInside = 'PASSENGER';
+    renderAll();
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  window.pressFloor = function(fl){
+    const e = elevators[curElev];
+    if (e.status !== 'ok') { playAlarm(); return; }
+    playClick();
+    if (fl === e.floor) { openDoors(e); return; }
+    addTarget(e, fl);
+    if (state.speed <= 300 && Math.random() < 0.35) {
+      const fls = getFloorsList();
+      const rnd = fls[Math.floor(Math.random() * fls.length)];
+      if (rnd !== fl && !e.queue.includes(rnd)) {
+        e.queue.push(rnd);
+        state.coins += 10; persist(); renderBonus();
+      }
+    }
+  };
+
+  const st = document.createElement('style');
+  st.textContent = `
+    .shaft-strip{position:relative!important;padding:0!important;overflow-y:auto!important;background:#1e2430!important}
+    .s-num{height:38px!important;display:flex!important;align-items:center!important;justify-content:center!important;border-bottom:1px solid rgba(255,255,255,.08);position:relative;z-index:2;background:transparent!important;color:#94a3b8!important;font-size:13px!important}
+    .s-num.target{color:#fde047!important;text-shadow:0 0 6px rgba(234,179,8,.6)}
+    .mini-cab{position:absolute;left:3px;right:3px;height:36px;background:#090d14;border:1px solid #475569;border-radius:4px;transition:bottom 0.95s cubic-bezier(.4,0,.2,1);z-index:1;overflow:hidden;box-shadow:0 0 10px rgba(0,0,0,.7)}
+    .mini-cab-door-l,.mini-cab-door-r{position:absolute;top:0;bottom:0;width:48%;background:#334155;transition:transform 0.9s cubic-bezier(.4,0,.2,1)}
+    .mini-cab-door-l{left:0;border-right:1px solid #090d14}
+    .mini-cab-door-r{right:0;border-left:1px solid #090d14}
+    .mini-cab.open .mini-cab-door-l{transform:translateX(-82%)}
+    .mini-cab.open .mini-cab-door-r{transform:translateX(82%)}
+    .inside-scene.sleep-mode{filter:brightness(0.28)!important;transition:filter 0.8s}
+    @keyframes crazyShake{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-2px)}100%{transform:translate(1px,2px)}}
+    .crazy-active{animation:crazyShake 0.14s infinite;box-shadow:0 0 24px rgba(239,68,68,.55)!important;border-color:#ef4444!important}
+  `;
+  document.head.appendChild(st);
+
+  // Настоящий Безумный режим
+  const crazyColors = ['#22c55e','#38bdf8','#ef4444','#eab308','#ec4899'];
+  let crazyIdx = 0;
+  setInterval(() => {
+    if (state.speed <= 300) {
+      crazyIdx = (crazyIdx + 1) % crazyColors.length;
+      document.documentElement.style.setProperty('--accent', crazyColors[crazyIdx]);
+      if (state.botsOn && Math.random() < 0.45) {
+        const fls = getFloorsList();
+        const free = elevators.filter(x => x.status === 'ok' && x.queue.length < 2);
+        if (free.length && fls.length > 1) {
+          const ev = free[Math.floor(Math.random() * free.length)];
+          const dest = fls[Math.floor(Math.random() * fls.length)];
+          addTarget(ev, dest);
+        }
+      }
+    }
+  }, 3500);
+
+  // 1. Кнопка «Выйти из Диспетчерской»
+  const devPanel = document.getElementById('devPanel');
+  if (devPanel && !document.getElementById('devLogoutBtn')) {
+    const outBtn = document.createElement('button');
+    outBtn.id = 'devLogoutBtn';
+    outBtn.textContent = '🚪 Выйти из Диспетчерской';
+    outBtn.style.cssText = 'background:#dc2626;color:#fff;border:none;border-radius:10px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer;margin-bottom:4px';
+    outBtn.onclick = function(){
+      state.devUnlocked = false;
+      persist();
+      document.getElementById('devPanel').classList.add('hidden');
+      document.getElementById('devLockRow').classList.remove('hidden');
+      document.getElementById('devPassInp').value = '';
+    };
+    devPanel.insertBefore(outBtn, devPanel.firstChild);
+  }
+
+  // 2. Реалистичный ПЕРЕЗАПУСК лифта из Диспетчерской (перезагрузка контроллера + калибровка на 1 этаж)
+  window.restartElevator = function(idx){
+    const e = elevators[idx];
+    if (e.moveTimer) { clearTimeout(e.moveTimer); e.moveTimer = null; }
+    e.queue = [];
+    e.dir = 0;
+    e.doors = 'closed';
+    e.status = 'reboot';
+    if (e.id === curElev) playTone(320, 0.25, 'sawtooth', 0.1);
+    if (typeof addMsg === 'function') {
+      addMsg('disp', 'Диспетчер', '🔄 Запущен перезапуск и калибровка ' + e.name + '...');
+    }
+    renderAll();
+    if (typeof renderDispControls === 'function') renderDispControls();
+    if (typeof pushCloud === 'function') pushCloud();
+
+    // Через 3 секунды контроллер включается и едет на калибровочный нижний этаж
+    setTimeout(() => {
+      e.status = 'ok';
+      const fls = getFloorsList();
+      const baseFl = fls[0] || 1;
+      if (e.floor !== baseFl) {
+        addTarget(e, baseFl);
+      } else {
+        openDoors(e);
+      }
+      if (typeof addMsg === 'function') {
+        addMsg('disp', 'Диспетчер', '✅ ' + e.name + ' перезагружен и откалиброван на ' + baseFl + ' этаж.');
+      }
+      renderAll();
+      if (typeof renderDispControls === 'function') renderDispControls();
+      if (typeof pushCloud === 'function') pushCloud();
+    }, 3000);
+  };
+
+  // Добавляем кнопку 🔄 Перезапуск прямо в карточку каждого лифта в Диспетчерской
+  const prevDispCtrl = window.renderDispControls;
+  window.renderDispControls = function(){
+    prevDispCtrl();
+    const cards = document.querySelectorAll('#dispElevControls .disp-card');
+    elevators.forEach((e, idx) => {
+      if (!cards[idx]) return;
+      if (e.status === 'reboot') {
+        const stSpan = cards[idx].querySelector('span:last-child');
+        if (stSpan) { stSpan.style.color = '#38bdf8'; stSpan.textContent = '🔄 Перезапуск...'; }
+      }
+      const btnGrid = cards[idx].querySelector('.disp-btns');
+      if (btnGrid && !btnGrid.querySelector('.d-reboot')) {
+        const rb = document.createElement('button');
+        rb.className = 'd-btn d-reboot';
+        rb.style.cssText = 'background:#0284c7;grid-column:span 2';
+        rb.textContent = '🔄 Перезапуск и калибровка лифта';
+        rb.onclick = function(){ restartElevator(e.id); };
+        btnGrid.appendChild(rb);
+      }
+    });
+  };
+
+  // 3. Спящий режим через 1 минуту внутри кабины
+  let isSleeping = false;
+  let sleepTimer = null;
+
+  function wakeUpCab(){
+    if (isSleeping) { isSleeping = false; renderAll(); }
+    if (sleepTimer) clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(() => {
+      const e = elevators[curElev];
+      if (inCabin && e.status === 'ok' && e.dir === 0 && e.queue.length === 0) {
+        isSleeping = true;
+        renderAll();
+      }
+    }, 60000);
+  }
+
+  ['pressFloor', 'callLift', 'enterCabin', 'exitCabin', 'selectElev', 'svcAction'].forEach(fn => {
+    if (typeof window[fn] === 'function') {
+      const orig = window[fn];
+      window[fn] = function(){ wakeUpCab(); return orig.apply(this, arguments); };
+    }
+  });
+  wakeUpCab();
+
+  // 4. Живая мини-кабина со створками слева + спящее табло '- -' + отображение перезагрузки
+  const origBuild = window.buildFloorUI;
+  window.buildFloorUI = function(){
+    origBuild();
+    const strip = document.getElementById('shaftStrip');
+    if (strip && !document.getElementById('miniCabBox')) {
+      const mc = document.createElement('div');
+      mc.id = 'miniCabBox';
+      mc.className = 'mini-cab';
+      mc.innerHTML = '<div class="mini-cab-door-l"></div><div class="mini-cab-door-r"></div>';
+      strip.appendChild(mc);
+    }
+  };
+
+  const origRender = window.renderAll;
+  window.renderAll = function(){
+    origRender();
+    const e = elevators[curElev];
+    const strip = document.getElementById('shaftStrip');
+    let mc = document.getElementById('miniCabBox');
+    if (strip && !mc) {
+      mc = document.createElement('div');
+      mc.id = 'miniCabBox';
+      mc.className = 'mini-cab';
+      mc.innerHTML = '<div class="mini-cab-door-l"></div><div class="mini-cab-door-r"></div>';
+      strip.appendChild(mc);
+    }
+    if (mc) {
+      const fls = getFloorsList();
+      const idx = Math.max(0, fls.indexOf(e.floor));
+      mc.style.bottom = (idx * 38 + 1) + 'px';
+      mc.classList.toggle('open', e.doors === 'open');
+      if (strip && inCabin) strip.scrollTop = Math.max(0, strip.scrollHeight - (idx + 3) * 38);
+    }
+
+    if (e.status === 'reboot') {
+      document.getElementById('hallLed').textContent = 'rSt';
+      document.getElementById('cabLed').textContent = 'rSt';
+      document.getElementById('cabStatus').textContent = '🔄 Перезапуск контроллера...';
+      document.getElementById('cabinInterior').classList.add('dark-cab');
+    }
+
+    const ins = document.getElementById('viewInside');
+    if (ins) {
+      ins.classList.toggle('crazy-active', state.speed <= 300 && e.dir !== 0);
+      const activeSleep = isSleeping && inCabin && e.status === 'ok' && e.dir === 0 && e.queue.length === 0;
+      ins.classList.toggle('sleep-mode', activeSleep);
+      if (activeSleep) {
+        document.getElementById('cabLed').textContent = '- -';
+        document.getElementById('cabStatus').textContent = 'Спящий режим (нажмите кнопку)';
+      }
+    }
+  };
+
+  buildFloorUI();
+  renderAll();
+})();
+</script>
