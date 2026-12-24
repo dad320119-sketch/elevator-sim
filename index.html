@@ -992,3 +992,132 @@ pullCloud();
   setInterval(() => { if (typeof pullCloud === 'function') pullCloud(); }, 1500);
 })();
 </script>
+<script>
+(function(){
+  // 1. Стили живой мини-кабины в шахте слева (как на референсе) + спящего режима
+  const st = document.createElement('style');
+  st.textContent = `
+    .shaft-strip{position:relative!important;padding:0!important;overflow-y:auto!important;background:#1e2430!important}
+    .s-num{height:38px!important;display:flex!important;align-items:center!important;justify-content:center!important;border-bottom:1px solid rgba(255,255,255,.08);position:relative;z-index:2;background:transparent!important;color:#94a3b8!important;font-size:13px!important}
+    .s-num.target{color:#fde047!important;text-shadow:0 0 6px rgba(234,179,8,.6)}
+    .mini-cab{position:absolute;left:3px;right:3px;height:36px;background:#090d14;border:1px solid #475569;border-radius:4px;transition:bottom 0.95s cubic-bezier(.4,0,.2,1);z-index:1;overflow:hidden;box-shadow:0 0 10px rgba(0,0,0,.7)}
+    .mini-cab-door-l,.mini-cab-door-r{position:absolute;top:0;bottom:0;width:48%;background:#334155;transition:transform 0.9s cubic-bezier(.4,0,.2,1)}
+    .mini-cab-door-l{left:0;border-right:1px solid #090d14}
+    .mini-cab-door-r{right:0;border-left:1px solid #090d14}
+    .mini-cab.open .mini-cab-door-l{transform:translateX(-82%)}
+    .mini-cab.open .mini-cab-door-r{transform:translateX(82%)}
+    .inside-scene.sleep-mode{filter:brightness(0.28)!important;transition:filter 0.8s}
+    .svc-row{grid-template-columns:repeat(6,1fr)!important}
+  `;
+  document.head.appendChild(st);
+
+  // 2. Добавляем кнопку 🔄 Рестарт в сервисную панель внутри кабины
+  const svcRow = document.querySelector('.svc-row');
+  if (svcRow && !document.getElementById('svcRestart')) {
+    const btn = document.createElement('button');
+    btn.id = 'svcRestart';
+    btn.className = 'svc-btn';
+    btn.innerHTML = '🔄<br>Рестарт';
+    btn.onclick = function(){ restartElevator(); };
+    svcRow.appendChild(btn);
+  }
+
+  window.restartElevator = function(){
+    const e = elevators[curElev];
+    wakeUpCab();
+    if (e.moveTimer) { clearTimeout(e.moveTimer); e.moveTimer = null; }
+    e.queue = [];
+    e.dir = 0;
+    e.status = 'ok';
+    e.doors = 'open';
+    playTone(520, 0.15, 'triangle', 0.12);
+    setTimeout(() => playDingDong(), 250);
+    if (typeof addMsg === 'function') {
+      addMsg('disp', 'Контроллер лифта', '🔄 ' + e.name + ' перезагружен на ' + e.floor + ' этаже. Система в норме.');
+    }
+    renderAll();
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  // 3. Спящий режим через 1 минуту (60 сек) бездействия внутри кабины
+  let isSleeping = false;
+  let sleepTimer = null;
+
+  function wakeUpCab(){
+    if (isSleeping) {
+      isSleeping = false;
+      renderAll();
+    }
+    if (sleepTimer) clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(() => {
+      const e = elevators[curElev];
+      if (inCabin && e.status === 'ok' && e.dir === 0 && e.queue.length === 0) {
+        isSleeping = true;
+        renderAll();
+      }
+    }, 60000);
+  }
+
+  ['pressFloor', 'callLift', 'enterCabin', 'exitCabin', 'selectElev', 'svcAction'].forEach(fn => {
+    if (typeof window[fn] === 'function') {
+      const orig = window[fn];
+      window[fn] = function(){
+        wakeUpCab();
+        return orig.apply(this, arguments);
+      };
+    }
+  });
+  wakeUpCab();
+
+  // 4. Отрисовка плавно едущей мини-кабины со створками в левой шахте + спящего табло '- -'
+  const origBuild = window.buildFloorUI;
+  window.buildFloorUI = function(){
+    origBuild();
+    const strip = document.getElementById('shaftStrip');
+    if (strip && !document.getElementById('miniCabBox')) {
+      const mc = document.createElement('div');
+      mc.id = 'miniCabBox';
+      mc.className = 'mini-cab';
+      mc.innerHTML = '<div class="mini-cab-door-l"></div><div class="mini-cab-door-r"></div>';
+      strip.appendChild(mc);
+    }
+  };
+
+  const origRender = window.renderAll;
+  window.renderAll = function(){
+    origRender();
+    const e = elevators[curElev];
+    const strip = document.getElementById('shaftStrip');
+    let mc = document.getElementById('miniCabBox');
+    if (strip && !mc) {
+      mc = document.createElement('div');
+      mc.id = 'miniCabBox';
+      mc.className = 'mini-cab';
+      mc.innerHTML = '<div class="mini-cab-door-l"></div><div class="mini-cab-door-r"></div>';
+      strip.appendChild(mc);
+    }
+    if (mc) {
+      const fls = getFloorsList();
+      const idx = Math.max(0, fls.indexOf(e.floor));
+      mc.style.bottom = (idx * 38 + 1) + 'px';
+      mc.classList.toggle('open', e.doors === 'open');
+      if (strip && inCabin) {
+        strip.scrollTop = Math.max(0, strip.scrollHeight - (idx + 3) * 38);
+      }
+    }
+
+    const ins = document.getElementById('viewInside');
+    if (ins) {
+      const activeSleep = isSleeping && inCabin && e.dir === 0 && e.queue.length === 0;
+      ins.classList.toggle('sleep-mode', activeSleep);
+      if (activeSleep) {
+        document.getElementById('cabLed').textContent = '- -';
+        document.getElementById('cabStatus').textContent = 'Спящий режим (нажмите кнопку)';
+      }
+    }
+  };
+
+  buildFloorUI();
+  renderAll();
+})();
+</script>
