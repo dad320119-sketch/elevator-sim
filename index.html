@@ -1620,3 +1620,133 @@ pullCloud();
   renderAll();
 })();
 </script>
+<script>
+(function(){
+  // 1. Индивидуальные этажи для каждого из 3 лифтов по умолчанию
+  elevators.forEach((e, idx) => {
+    if (typeof e.minFl !== 'number') e.minFl = state.minFl || 1;
+    if (typeof e.maxFl !== 'number') e.maxFl = idx === 2 ? 30 : (state.maxFl || 16);
+    if (typeof e.hasZero !== 'boolean') e.hasZero = !!state.hasZero;
+  });
+
+  // Список этажей теперь строится индивидуально для выбранного лифта!
+  window.getFloorsList = function(elevObj){
+    const e = elevObj || elevators[curElev];
+    const minF = typeof e.minFl === 'number' ? e.minFl : 1;
+    const maxF = typeof e.maxFl === 'number' ? e.maxFl : 16;
+    const z = !!e.hasZero;
+    const arr = [];
+    for (let f = minF; f <= maxF; f++) {
+      if (f === 0 && !z) continue;
+      arr.push(f);
+    }
+    return arr;
+  };
+
+  // При переключении между Лифтом №1, №2, №3 перестраиваем его панель кнопок и шахту
+  const origSelectElev = window.selectElev;
+  window.selectElev = function(idx){
+    origSelectElev(idx);
+    const fls = getFloorsList(elevators[curElev]);
+    if (!fls.includes(hallFloor)) hallFloor = fls[0] || 1;
+    buildFloorUI();
+    renderAll();
+  };
+
+  // 2. Скрываем настройку этажей из обычных «Опций» для всех, кроме Диспетчерской
+  const origOpenOpts = window.openOptions;
+  window.openOptions = function(){
+    origOpenOpts();
+    ['optMax', 'optMin', 'optZero', 'optTotalBtns'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.closest('.opt-row')) {
+        el.closest('.opt-row').style.display = 'none';
+      }
+    });
+  };
+
+  // 3. Добавляем настройку этажей внутрь карточки КАЖДОГО лифта в Диспетчерской
+  const prevDispCtrl = window.renderDispControls;
+  window.renderDispControls = function(){
+    prevDispCtrl();
+    const cards = document.querySelectorAll('#dispElevControls .disp-card');
+    elevators.forEach((e, idx) => {
+      const card = cards[idx];
+      if (!card || card.querySelector('.disp-fl-cfg')) return;
+
+      const row = document.createElement('div');
+      row.className = 'disp-fl-cfg';
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;font-weight:800;color:#cbd5e1';
+
+      row.innerHTML =
+        '<span>Этажи:</span>' +
+        '<label>От <input type="number" class="d-min" min="-5" max="1" value="' + e.minFl + '" style="width:46px;background:#1e2636;border:1px solid #475569;color:#fff;border-radius:6px;padding:3px 4px;text-align:center"></label>' +
+        '<label>До <input type="number" class="d-max" min="2" max="30" value="' + e.maxFl + '" style="width:48px;background:#1e2636;border:1px solid #475569;color:#fff;border-radius:6px;padding:3px 4px;text-align:center"></label>' +
+        '<label style="display:flex;align-items:center;gap:3px"><input type="checkbox" class="d-zero" ' + (e.hasZero ? 'checked' : '') + '> 0 эт.</label>';
+
+      const updateElevFloors = () => {
+        e.minFl = Math.max(-5, Math.min(1, parseInt(row.querySelector('.d-min').value) || 1));
+        e.maxFl = Math.min(30, Math.max(2, parseInt(row.querySelector('.d-max').value) || 16));
+        e.hasZero = row.querySelector('.d-zero').checked;
+        const fls = getFloorsList(e);
+        if (!fls.includes(e.floor)) e.floor = fls[0] || 1;
+        if (e.id === curElev) {
+          if (!fls.includes(hallFloor)) hallFloor = e.floor;
+          buildFloorUI();
+          renderAll();
+        }
+        if (typeof pushCloud === 'function') pushCloud();
+      };
+
+      row.querySelector('.d-min').onchange = updateElevFloors;
+      row.querySelector('.d-max').onchange = updateElevFloors;
+      row.querySelector('.d-zero').onchange = updateElevFloors;
+
+      card.appendChild(row);
+    });
+  };
+
+  // 4. Синхронизация индивидуальных этажей каждого лифта через облако Supabase
+  const origPush = window.pushCloud;
+  window.pushCloud = async function(){
+    try {
+      const now = Date.now();
+      await fetch(SB_URL + '/rest/v1/elevator_live?on_conflict=id', {
+        method: 'POST',
+        headers: {'apikey':SB_KEY, 'Authorization':'Bearer '+SB_KEY, 'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates'},
+        body: JSON.stringify({
+          id: 'ROOM_1',
+          updated_at: now,
+          data: JSON.stringify({
+            elevators: elevators.map(e => ({
+              id: e.id, floor: e.floor, dir: e.dir, doors: e.doors,
+              queue: e.queue, fan: e.fan, status: e.status, bot: e.bot,
+              playerInside: e.playerInside || null,
+              minFl: e.minFl, maxFl: e.maxFl, hasZero: e.hasZero
+            })),
+            messages: state.messages.slice(0, 35)
+          })
+        })
+      });
+    } catch(err) {
+      if (typeof origPush === 'function') origPush();
+    }
+  };
+
+  const origPull = window.pullCloud;
+  window.pullCloud = async function(){
+    const beforeCfg = JSON.stringify(elevators.map(e => [e.minFl, e.maxFl, e.hasZero]));
+    if (typeof origPull === 'function') await origPull();
+    const afterCfg = JSON.stringify(elevators.map(e => [e.minFl, e.maxFl, e.hasZero]));
+    if (beforeCfg !== afterCfg && !document.getElementById('scrGame').classList.contains('hidden')) {
+      const fls = getFloorsList(elevators[curElev]);
+      if (!fls.includes(hallFloor)) hallFloor = fls[0] || 1;
+      buildFloorUI();
+      renderAll();
+    }
+  };
+
+  buildFloorUI();
+  renderAll();
+})();
+</script>
