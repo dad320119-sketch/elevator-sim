@@ -1484,3 +1484,139 @@ pullCloud();
   renderAll();
 })();
 </script>
+<script>
+(function(){
+  const css = document.createElement('style');
+  css.textContent = `
+    .led-off span, .led-off { color: transparent !important; text-shadow: none !important; }
+    @keyframes rebootBlink {
+      0%, 100% { filter: brightness(0.18); }
+      30% { filter: brightness(1.05); }
+      55% { filter: brightness(0.12); }
+      80% { filter: brightness(0.95); }
+    }
+    .reboot-blink { animation: rebootBlink 0.55s infinite !important; }
+  `;
+  document.head.appendChild(css);
+
+  window.restartElevator = function(idx){
+    const e = elevators[idx];
+    if (e.status === 'reboot_dark' || e.status === 'reboot_test' || e.status === 'reboot_cal') return;
+    if (e.moveTimer) { clearTimeout(e.moveTimer); e.moveTimer = null; }
+    e.queue = [];
+    e.dir = 0;
+    e.doors = 'closed';
+    e.status = 'reboot_dark'; // Фаза 1: полное погашение табло и света (0-8 сек)
+
+    if (e.id === curElev) playTone(180, 0.35, 'sawtooth', 0.12);
+    if (typeof addMsg === 'function') {
+      addMsg('disp', 'Диспетчер', '🔌 ' + e.name + ': запущен полный перезапуск контроллера (25 сек). Табло и питание отключены.');
+    }
+    renderAll();
+    if (typeof renderDispControls === 'function') renderDispControls();
+    if (typeof pushCloud === 'function') pushCloud();
+
+    // Фаза 2 (через 8 сек): мигание света и самотестирование контроллера (8-16 сек)
+    setTimeout(() => {
+      e.status = 'reboot_test';
+      if (e.id === curElev) playTone(620, 0.18, 'square', 0.09);
+      renderAll();
+      if (typeof renderDispControls === 'function') renderDispControls();
+      if (typeof pushCloud === 'function') pushCloud();
+    }, 8000);
+
+    // Фаза 3 (через 16 сек): калибровка шахты — спуск на 1-й (нижний) этаж (16-25 сек)
+    setTimeout(() => {
+      e.status = 'reboot_cal';
+      const fls = getFloorsList();
+      const baseFl = fls[0] || 1;
+      if (e.id === curElev) playTone(480, 0.2, 'sine', 0.1);
+      renderAll();
+      if (typeof renderDispControls === 'function') renderDispControls();
+      if (typeof pushCloud === 'function') pushCloud();
+
+      const calStep = setInterval(() => {
+        if (e.status !== 'reboot_cal') { clearInterval(calStep); return; }
+        const curIdx = fls.indexOf(e.floor);
+        if (curIdx > 0) {
+          e.floor = fls[curIdx - 1];
+          e.dir = -1;
+          if (e.id === curElev) playTone(260, 0.08, 'sine', 0.05);
+          renderAll();
+          if (typeof pushCloud === 'function') pushCloud();
+        } else {
+          clearInterval(calStep);
+          e.dir = 0;
+          e.status = 'ok';
+          e.doors = 'open';
+          if (e.id === curElev) playDingDong();
+          if (typeof addMsg === 'function') {
+            addMsg('disp', 'Диспетчер', '✅ ' + e.name + ': перезапуск и калибровка на ' + baseFl + ' этаже успешно завершены!');
+          }
+          renderAll();
+          if (typeof renderDispControls === 'function') renderDispControls();
+          if (typeof pushCloud === 'function') pushCloud();
+        }
+      }, 900);
+    }, 16000);
+  };
+
+  // Отображение 3 фаз перезапуска снаружи, внутри кабины и в Диспетчерской
+  const prevRenderAll = window.renderAll;
+  window.renderAll = function(){
+    prevRenderAll();
+    const e = elevators[curElev];
+    const hLed = document.getElementById('hallLed');
+    const cLed = document.getElementById('cabLed');
+    const cStat = document.getElementById('cabStatus');
+    const cabInt = document.getElementById('cabinInterior');
+    const ins = document.getElementById('viewInside');
+
+    hLed.classList.remove('led-off');
+    cLed.classList.remove('led-off');
+    cabInt.classList.remove('reboot-blink');
+    ins.classList.remove('reboot-blink');
+
+    if (e.status === 'reboot_dark') {
+      hLed.textContent = '88';
+      cLed.textContent = '88';
+      hLed.classList.add('led-off');
+      cLed.classList.add('led-off');
+      cStat.textContent = '🔌 Перезапуск: питание отключено...';
+      cabInt.classList.add('dark-cab');
+      ins.classList.add('sleep-mode');
+    } else if (e.status === 'reboot_test') {
+      hLed.textContent = 'tESt';
+      cLed.textContent = 'tESt';
+      cStat.textContent = '⚡ Тест реле и тормозов (мигание)...';
+      cabInt.classList.remove('dark-cab');
+      cabInt.classList.add('reboot-blink');
+      ins.classList.remove('sleep-mode');
+      ins.classList.add('reboot-blink');
+    } else if (e.status === 'reboot_cal') {
+      hLed.textContent = 'CAL ▼';
+      cLed.textContent = 'CAL ▼';
+      cStat.textContent = '🧭 Калибровка на нижний этаж...';
+      cabInt.classList.remove('dark-cab');
+      ins.classList.remove('sleep-mode');
+    }
+  };
+
+  const prevDisp = window.renderDispControls;
+  window.renderDispControls = function(){
+    prevDisp();
+    const cards = document.querySelectorAll('#dispElevControls .disp-card');
+    elevators.forEach((e, idx) => {
+      if (!cards[idx]) return;
+      const stSpan = cards[idx].querySelector('span:last-child');
+      if (stSpan) {
+        if (e.status === 'reboot_dark') { stSpan.style.color = '#94a3b8'; stSpan.textContent = '🔌 Перезапуск (1/3: обесточен)'; }
+        if (e.status === 'reboot_test') { stSpan.style.color = '#fde047'; stSpan.textContent = '⚡ Перезапуск (2/3: тест реле)'; }
+        if (e.status === 'reboot_cal')  { stSpan.style.color = '#38bdf8'; stSpan.textContent = '🧭 Перезапуск (3/3: калибровка)'; }
+      }
+    });
+  };
+
+  renderAll();
+})();
+</script>
