@@ -902,3 +902,93 @@ pullCloud();
   renderAll();
 })();
 </script>
+<script>
+(function(){
+  const myPid = 'P_' + Math.random().toString(36).slice(2, 7);
+  let doorWaitTimer = null;
+
+  window.openDoors = function(e){
+    if (e.status === 'off' || e.status === 'stuck') return;
+    e.doors = 'open';
+    if (e.id === curElev && (inCabin || e.floor === hallFloor)) playDingDong();
+    renderAll();
+    if (typeof pushCloud === 'function') pushCloud();
+    if (doorWaitTimer) clearTimeout(doorWaitTimer);
+    doorWaitTimer = setTimeout(() => {
+      if (e.status === 'ok' && e.doors === 'open' && e.queue.length > 0) closeDoorsAndGo(e);
+    }, 20000);
+  };
+
+  window.addTarget = function(e, fl){
+    if (!e.queue.includes(fl)) e.queue.push(fl);
+    if (e.doors === 'open') {
+      if (doorWaitTimer) clearTimeout(doorWaitTimer);
+      doorWaitTimer = setTimeout(() => {
+        if (e.status === 'ok' && e.doors === 'open' && e.queue.length > 0) closeDoorsAndGo(e);
+      }, 20000);
+    } else if (!e.moveTimer) {
+      stepElevator(e);
+    }
+    renderAll();
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  const origSvc = window.svcAction;
+  window.svcAction = function(act){
+    if (act === 'close' && elevators[curElev].doors === 'open') {
+      if (doorWaitTimer) clearTimeout(doorWaitTimer);
+      closeDoorsAndGo(elevators[curElev]);
+      return;
+    }
+    origSvc(act);
+  };
+
+  const origStep = window.stepElevator;
+  window.stepElevator = function(e){
+    origStep(e);
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  const origEnter = window.enterCabin;
+  window.enterCabin = function(){
+    origEnter();
+    elevators[curElev].playerInside = inCabin ? myPid : null;
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  const origExit = window.exitCabin;
+  window.exitCabin = function(){
+    elevators[curElev].playerInside = null;
+    origExit();
+    if (typeof pushCloud === 'function') pushCloud();
+  };
+
+  const prevRenderAll = window.renderAll;
+  window.renderAll = function(){
+    prevRenderAll();
+    const e = elevators[curElev];
+    const bv = document.getElementById('botVisual');
+    if (!inCabin && e.floor === hallFloor && e.playerInside && e.playerInside !== myPid) {
+      bv.classList.remove('hidden');
+      document.getElementById('botEmoji').textContent = '🧍';
+      document.getElementById('botLabel').textContent = 'Игрок в кабине';
+    }
+  };
+
+  const prevDisp = window.renderDispControls;
+  window.renderDispControls = function(){
+    prevDisp();
+    const cards = document.querySelectorAll('#dispElevControls .disp-card');
+    elevators.forEach((e, idx) => {
+      if (e.playerInside && cards[idx]) {
+        const tag = document.createElement('div');
+        tag.style.cssText = 'font-size:11px;color:#38bdf8;font-weight:800;margin-top:4px';
+        tag.textContent = '🧍 В кабине сейчас находится пассажир (' + e.playerInside + ')';
+        cards[idx].appendChild(tag);
+      }
+    });
+  };
+
+  setInterval(() => { if (typeof pullCloud === 'function') pullCloud(); }, 1500);
+})();
+</script>
